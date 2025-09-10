@@ -11,6 +11,7 @@
 #include <QPropertyAnimation>
 #include <QEasingCurve>
 #include <QMouseEvent>
+#include <QScreen>
 
 const QStringList jalaliMonths = {"فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"};
 const QStringList weekDays = {"ش","ی","د","س","چ","پ","ج"};
@@ -21,7 +22,7 @@ QString toPersianNumber(int n){
     return s;
 }
 
-// Simple Jalali <-> Gregorian conversion
+// Jalali <-> Gregorian conversions
 void jalaliToGregorian(int jy,int jm,int jd,int &gy,int &gm,int &gd){
     int j_days_in_month[] = {31,31,31,31,31,31,30,30,30,30,30,29};
     int g_days_in_month[] = {31,28,31,30,31,30,31,31,30,31,30,31};
@@ -35,7 +36,7 @@ void jalaliToGregorian(int jy,int jm,int jd,int &gy,int &gm,int &gd){
     gy+=4*(days/1461); days%=1461;
     if(days>=366){ leap=false; days--; gy+=days/365; days%=365; }
     int i;
-    for(i=0;i<12 && days>=g_days_in_month[i]+(i==1&&leap?1:0);i++) days-=g_days_in_month[i]+(i==1&&leap?1:0);
+    for(i=0;i<12 && days>=g_days_in_month[i]+(i==1&&leap?1:0);i++) days-=g_days_in_month[i];
     gm=i+1; gd=days+1;
 }
 
@@ -77,6 +78,7 @@ public:
         QWidget* container = new QWidget(this);
         container->setObjectName("calendarContainer");
         container->setStyleSheet("#calendarContainer { background-color: #ffffff; border-radius:12px; }");
+        container->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
 
         QVBoxLayout* mainLayout = new QVBoxLayout(container);
         mainLayout->setContentsMargins(10,10,10,10);
@@ -88,22 +90,31 @@ public:
         monthLabel = new QLabel(container); monthLabel->setAlignment(Qt::AlignCenter);
         monthLabel->setStyleSheet(
             "font-weight:bold; font-size:16px; "
-            "background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FFA726, stop:1 #FB8C00);"
-            "color:white; padding:4px; border-radius:6px;"
+            "background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FF8A65, stop:1 #FF7043);"
+            "color:white; padding:6px; border-radius:8px;"
         );
-        prevMonthBtn->setFixedWidth(40); nextMonthBtn->setFixedWidth(40);
+        prevMonthBtn->setFixedSize(30,30); nextMonthBtn->setFixedSize(30,30);
         prevMonthBtn->setStyleSheet(buttonStyle()); nextMonthBtn->setStyleSheet(buttonStyle());
         header->addWidget(prevMonthBtn); header->addWidget(monthLabel); header->addWidget(nextMonthBtn);
         mainLayout->addLayout(header);
 
-        // Grid
-        monthGridWidget = new QWidget(container);
+        // Grid container
+        monthGridContainer = new QWidget(container);
+        monthGridContainer->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+        QVBoxLayout* containerLayout = new QVBoxLayout(monthGridContainer);
+        containerLayout->setContentsMargins(0,0,0,0);
+        monthGridWidget = new QWidget(monthGridContainer);
+        containerLayout->addWidget(monthGridWidget);
         gridLayout = new QGridLayout(monthGridWidget); gridLayout->setSpacing(4);
-        mainLayout->addWidget(monthGridWidget);
+        mainLayout->addWidget(monthGridContainer);
 
         // Today button
         todayBtn = new QPushButton("امروز");
-        todayBtn->setStyleSheet(buttonStyle());
+        todayBtn->setStyleSheet(
+            "QPushButton { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #81C784, stop:1 #66BB6A);"
+            "color:white; font-weight:bold; border-radius:6px; padding:6px; }"
+            "QPushButton:hover { background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #66BB6A, stop:1 #43A047); }"
+        );
         mainLayout->addWidget(todayBtn);
 
         outerLayout->addWidget(container);
@@ -130,7 +141,7 @@ signals:
 
 private:
     QString buttonStyle(){
-        return "QPushButton { background:#fff; border:1px solid #ccc; border-radius:6px; padding:4px; } QPushButton:hover{background:#eee;}";
+        return "QPushButton { background:#fff; border-radius:15px; font-weight:bold; } QPushButton:hover{background:#FFE0B2;}";
     }
 
     void selectDay(int day){ jDay=day; emit dateSelected(jYear,jMonth,jDay); close(); }
@@ -143,25 +154,26 @@ private:
     }
 
     void changeMonth(int delta){
+        if(animating) return;
+        animating=true;
         jMonth+=delta;
         if(jMonth<1){ jMonth=12; jYear--; }
         if(jMonth>12){ jMonth=1; jYear++; }
         updateCalendar();
+        animating=false;
     }
 
     void updateCalendar(){
         if(gridLayout){
             QLayoutItem* item;
-            while((item = gridLayout->takeAt(0)) != nullptr){
-                delete item->widget(); delete item;
-            }
+            while((item = gridLayout->takeAt(0)) != nullptr){ delete item->widget(); delete item; }
         }
 
-        // Weekdays
         for(int i=0;i<7;i++){
             QLabel* lbl=new QLabel(weekDays[i], monthGridWidget);
             lbl->setAlignment(Qt::AlignCenter);
-            lbl->setStyleSheet("font-weight:bold;");
+            lbl->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Preferred);
+            lbl->setStyleSheet("font-weight:bold; color:" + QString(i>=5?"#E57373":"#616161") + "; padding:4px;");
             gridLayout->addWidget(lbl,0,i);
         }
 
@@ -174,29 +186,41 @@ private:
 
         for(int d=1; d<=days; d++){
             QPushButton* btn = new QPushButton(toPersianNumber(d), monthGridWidget);
-            btn->setFixedSize(40,40);
+            btn->setSizePolicy(QSizePolicy::Expanding,QSizePolicy::Expanding);
+            btn->setMinimumSize(30,30);
+            QFont f = btn->font(); f.setPointSize(12); btn->setFont(f);
 
-            QString style="QPushButton { border-radius:20px; font-weight:bold; } QPushButton:hover { background:#FFECB3; }";
+            QString style = "QPushButton { border-radius:20px; font-weight:bold; background:#fefefe; }"
+                            "QPushButton:hover { background:qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #FFF3E0, stop:1 #FFE0B2); }";
 
-            if(d==tJd && jMonth==tJm && jYear==tJy) style="background:#81C784; border-radius:20px; font-weight:bold; color:white;";
-            if(d==jDay) style="background:#FFB74D; border-radius:20px; font-weight:bold; color:white;";
+            if(d==tJd && jMonth==tJm && jYear==tJy)
+                style="background:#81C784; border-radius:20px; font-weight:bold; color:white;";
+
+            if(d==jDay)
+                style="background:qlineargradient(x1:0,y1:0,x2:1,y2:1, stop:0 #FFA726, stop:1 #FB8C00); border-radius:20px; font-weight:bold; color:white;";
+
+            int dayOfWeek=(startCol+d-1)%7;
+            if(dayOfWeek>=5 && !(d==jDay || (d==tJd && jMonth==tJm && jYear==tJy))) style+="color:#E57373;";
 
             btn->setStyleSheet(style);
-            connect(btn,&QPushButton::clicked,[this,d]{ selectDay(d); });
+            connect(btn,&QPushButton::clicked,[this,d](){ selectDay(d); });
+
             gridLayout->addWidget(btn,row,col);
             col++; if(col>=7){ col=0; row++; }
         }
 
-        monthLabel->setText(QString("%1 %2").arg(jalaliMonths[jMonth-1]).arg(toPersianNumber(jYear)));
+        monthLabel->setText(jalaliMonths[jMonth-1] + " " + toPersianNumber(jYear));
     }
 
-    int jYear,jMonth,jDay;
-    QWidget *monthGridWidget;
-    QGridLayout *gridLayout;
-    QLabel *monthLabel;
     QPushButton *prevMonthBtn,*nextMonthBtn,*todayBtn;
+    QLabel* monthLabel;
+    QWidget* monthGridContainer,*monthGridWidget;
+    QGridLayout* gridLayout=nullptr;
+    int jYear,jMonth,jDay;
+    bool animating=false;
 };
 
+// Editable line for selecting date
 class JalaliDateEdit : public QLineEdit{
     Q_OBJECT
 public:
@@ -209,9 +233,10 @@ protected:
     void mousePressEvent(QMouseEvent* event) override {
         QLineEdit::mousePressEvent(event);
         JalaliCalendar* dlg = new JalaliCalendar(this);
+        QRect screen = this->screen()->geometry();
         dlg->move(mapToGlobal(QPoint(0,height())));
+        if(dlg->x()+dlg->width()>screen.right()) dlg->move(screen.right()-dlg->width(), dlg->y());
         dlg->show();
-
         connect(dlg,&JalaliCalendar::dateSelected,[this](int y,int m,int d){
             setText(QString("%1/%2/%3").arg(toPersianNumber(y)).arg(toPersianNumber(m)).arg(toPersianNumber(d)));
         });
@@ -223,7 +248,7 @@ int main(int argc,char* argv[]){
     QWidget w; w.setLayout(new QVBoxLayout());
     JalaliDateEdit* edit=new JalaliDateEdit();
     w.layout()->addWidget(edit);
-    w.resize(300,150); w.show();
+    w.resize(300,300); w.show();
     return app.exec();
 }
 
