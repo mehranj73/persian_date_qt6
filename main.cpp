@@ -8,6 +8,8 @@
 #include <QGridLayout>
 #include <QDate>
 #include <QGraphicsDropShadowEffect>
+#include <QPropertyAnimation>
+#include <QEasingCurve>
 #include <QMouseEvent>
 
 const QStringList jalaliMonths = {"فروردین","اردیبهشت","خرداد","تیر","مرداد","شهریور","مهر","آبان","آذر","دی","بهمن","اسفند"};
@@ -74,7 +76,7 @@ public:
 
         QWidget* container = new QWidget(this);
         container->setObjectName("calendarContainer");
-        container->setStyleSheet("#calendarContainer { background-color: #ffffff; border-radius:10px; }");
+        container->setStyleSheet("#calendarContainer { background-color: #ffffff; border-radius:12px; }");
 
         QVBoxLayout* mainLayout = new QVBoxLayout(container);
         mainLayout->setContentsMargins(10,10,10,10);
@@ -84,7 +86,11 @@ public:
         QHBoxLayout* header = new QHBoxLayout();
         prevMonthBtn = new QPushButton("▶"); nextMonthBtn = new QPushButton("◀");
         monthLabel = new QLabel(container); monthLabel->setAlignment(Qt::AlignCenter);
-        monthLabel->setStyleSheet("font-weight:bold; font-size:16px;");
+        monthLabel->setStyleSheet(
+            "font-weight:bold; font-size:16px; "
+            "background: qlineargradient(x1:0,y1:0,x2:1,y2:0, stop:0 #FFA726, stop:1 #FB8C00);"
+            "color:white; padding:4px; border-radius:6px;"
+        );
         prevMonthBtn->setFixedWidth(40); nextMonthBtn->setFixedWidth(40);
         prevMonthBtn->setStyleSheet(buttonStyle()); nextMonthBtn->setStyleSheet(buttonStyle());
         header->addWidget(prevMonthBtn); header->addWidget(monthLabel); header->addWidget(nextMonthBtn);
@@ -113,7 +119,7 @@ public:
 
         // Shadow
         QGraphicsDropShadowEffect* shadow = new QGraphicsDropShadowEffect(this);
-        shadow->setBlurRadius(20);
+        shadow->setBlurRadius(25);
         shadow->setOffset(0,5);
         shadow->setColor(QColor(0,0,0,120));
         container->setGraphicsEffect(shadow);
@@ -124,7 +130,7 @@ signals:
 
 private:
     QString buttonStyle(){
-        return "QPushButton { background:#fff; border:1px solid #ccc; border-radius:6px; padding:3px; } QPushButton:hover{background:#eee;}";
+        return "QPushButton { background:#fff; border:1px solid #ccc; border-radius:6px; padding:4px; } QPushButton:hover{background:#eee;}";
     }
 
     void selectDay(int day){ jDay=day; emit dateSelected(jYear,jMonth,jDay); close(); }
@@ -132,6 +138,8 @@ private:
         QDate today=QDate::currentDate();
         gregorianToJalali(today.year(),today.month(),today.day(),jYear,jMonth,jDay);
         updateCalendar();
+        emit dateSelected(jYear,jMonth,jDay);
+        close();
     }
 
     void changeMonth(int delta){
@@ -166,11 +174,14 @@ private:
 
         for(int d=1; d<=days; d++){
             QPushButton* btn = new QPushButton(toPersianNumber(d), monthGridWidget);
-            btn->setStyleSheet("QPushButton { background:#fff; border-radius:12px; padding:4px; } QPushButton:hover{background:#eee;}");
+            btn->setFixedSize(40,40);
 
-            if(d==jDay) btn->setStyleSheet("background:#ffcc80; border-radius:12px; font-weight:bold;");
-            if(d==tJd && jMonth==tJm && jYear==tJy) btn->setStyleSheet("background:#a0e6a0; border-radius:12px; font-weight:bold;");
+            QString style="QPushButton { border-radius:20px; font-weight:bold; } QPushButton:hover { background:#FFECB3; }";
 
+            if(d==tJd && jMonth==tJm && jYear==tJy) style="background:#81C784; border-radius:20px; font-weight:bold; color:white;";
+            if(d==jDay) style="background:#FFB74D; border-radius:20px; font-weight:bold; color:white;";
+
+            btn->setStyleSheet(style);
             connect(btn,&QPushButton::clicked,[this,d]{ selectDay(d); });
             gridLayout->addWidget(btn,row,col);
             col++; if(col>=7){ col=0; row++; }
